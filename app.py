@@ -1,3 +1,4 @@
+import hmac
 import os
 
 from flask import Flask, jsonify, render_template, request
@@ -59,6 +60,12 @@ def test_db():
 
 @app.route("/api/portal-data")
 def portal_data():
+    # The viewing password is stored in Render as PORTAL_PASSWORD
+    expected = os.environ.get("PORTAL_PASSWORD", "")
+    given = request.headers.get("X-Portal-Password", "")
+    if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
+        return jsonify(success=False, error="Wrong password"), 401
+
     htno = request.args.get("htno", "").strip().upper()
     if not htno:
         return jsonify(success=False, error="Hall ticket number is required"), 400
