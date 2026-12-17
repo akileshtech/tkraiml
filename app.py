@@ -6,22 +6,25 @@ import mysql.connector
 app = Flask(__name__)
 
 
+def setting(name, default=None):
+    # Accepts TIDB_USER or DB_USER, and so on
+    return os.environ.get("TIDB_" + name) or os.environ.get("DB_" + name) or default
+
+
 def get_db_connection():
-    missing = [n for n in ("TIDB_USER", "TIDB_PASSWORD") if not os.environ.get(n)]
+    missing = [n for n in ("USER", "PASSWORD") if not setting(n)]
     if missing:
         raise RuntimeError(
-            "Missing database environment variable(s): " + ", ".join(missing)
+            "Render has no value for: " + ", ".join("DB_" + n for n in missing)
         )
 
     return mysql.connector.connect(
-        host=os.environ.get(
-            "TIDB_HOST", "gateway01.ap-northeast-1.prod.aws.tidbcloud.com"
-        ),
-        port=int(os.environ.get("TIDB_PORT", "4000")),
-        user=os.environ["TIDB_USER"],
-        # akilesh** : do NOT type the password here. Put it in Render as TIDB_PASSWORD
-        password=os.environ["TIDB_PASSWORD"],
-        database=os.environ.get("TIDB_DATABASE", "tkrc"),
+        host=setting("HOST", "gateway01.ap-northeast-1.prod.aws.tidbcloud.com"),
+        port=int(setting("PORT", "4000")),
+        user=setting("USER"),
+        # akilesh** : do NOT type the password here. Keep it in Render
+        password=setting("PASSWORD"),
+        database=os.environ.get("TIDB_DATABASE") or os.environ.get("DB_NAME") or "tkrc",
         ssl_disabled=False,
         connection_timeout=15,
     )
