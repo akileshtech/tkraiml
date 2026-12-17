@@ -9,7 +9,7 @@
   body { font-family: Arial, sans-serif; background: #f3f6fb; margin: 0; padding: 12px; }
   .container { max-width: 1000px; margin: auto; background: #fff; padding: 16px; border-radius: 12px; }
   h1 { color: #173b70; text-align: center; font-size: 1.5rem; }
-  form { display: flex; gap: 8px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; }
   input { flex: 1; min-width: 0; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 6px; }
   button { padding: 12px 18px; border: 0; border-radius: 6px; background: #173b70; color: #fff; font-size: 16px; }
   .status { text-align: center; color: #555; }
@@ -25,7 +25,8 @@
 <div class="container">
   <h1>TKR College Results Portal</h1>
   <form id="form">
-    <input id="search" placeholder="Hall ticket number" value="25R95A6604" autocapitalize="characters">
+    <input id="search" placeholder="Hall ticket number" autocapitalize="characters">
+    <input id="password" type="password" placeholder="Password">
     <button>Search</button>
   </form>
   <p class="status" id="status"></p>
@@ -51,7 +52,9 @@
       if (!htno) throw new Error("Please enter a hall ticket number");
       statusText.textContent = "Loading...";
 
-      const response = await fetch("/api/portal-data?htno=" + encodeURIComponent(htno));
+      const response = await fetch("/api/portal-data?htno=" + encodeURIComponent(htno), {
+        headers: { "X-Portal-Password": document.getElementById("password").value }
+      });
       const result = await response.json();
       if (!result.success) throw new Error(result.error || "Request failed");
 
@@ -79,8 +82,6 @@
     event.preventDefault();
     loadResults();
   });
-
-  loadResults();
 </script>
 </body>
 </html>
