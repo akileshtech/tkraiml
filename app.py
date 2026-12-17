@@ -1,16 +1,101 @@
 import os
-from decimal import Decimal
-from flask import Flask, render_template, jsonify
+
+from flask import Flask, jsonify, render_template, request
 import mysql.connector
 
 app = Flask(__name__)
 
+
 def get_db_connection():
+    missing = [n for n in ("TIDB_USER", "TIDB_PASSWORD") if not os.environ.get(n)]
+    if missing:
+        raise RuntimeError(
+            "Missing database environment variable(s): " + ", ".join(missing)
+        )
+
     return mysql.connector.connect(
-        host=os.environ.get("gateway01.ap-northeast-1.prod.aws.tidbcloud.com", "localhost"),
-        port=int(os.environ.get("4000", 3306)),
-        user=os.environ.get("znnSK3T9bvvYMvQ.root", "root"),
-        password=os.environ.get("TPY6vgvAKGEzPYMO", "csmaiml@akhi"),
-        database=os.environ.get("tkrec_portal", "tkrec_portal"),
-        ssl_disabled=False
+        host=os.environ.get(
+            "TIDB_HOST", "gateway01.ap-northeast-1.prod.aws.tidbcloud.com"
+        ),
+        port=int(os.environ.get("TIDB_PORT", "4000")),
+        user=os.environ["TIDB_USER"],
+        # akilesh** : do NOT type the password here. Put it in Render as TIDB_PASSWORD
+        password=os.environ["TIDB_PASSWORD"],
+        database=os.environ.get("TIDB_DATABASE", "tkrc"),
+        ssl_disabled=False,
+        connection_timeout=15,
     )
+
+
+def first_value(row, *keys):
+    # Unlike "a or b", this keeps a mark of 0
+    for key in keys:
+        if row.get(key) is not None:
+            return row[key]
+    return None
+
+
+@app.route("/")
+def home():
+    return render_template("index.html")
+
+
+@app.route("/test-db")
+def test_db():
+    conn = None
+    try:
+        conn = get_db_connection()
+        return jsonify(success=True, message="TiDB Cloud connected successfully!")
+    except Exception as error:
+        app.logger.exception("Database connection error")
+        return jsonify(success=False, error=str(error)), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.route("/api/portal-data")
+def portal_data():
+    htno = request.args.get("htno", "").strip().upper()
+    if not htno:
+        return jsonify(success=False, error="Hall ticket number is required"), 400
+
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True, buffered=True)
+
+        cursor.execute("SELECT * FROM students WHERE htno = %s", (htno,))
+        student = cursor.fetchone()
+        if not student:
+            return jsonify(success=False, error="Student not found"), 404
+
+        cursor.execute("SELECT * FROM subject_results WHERE htno = %s", (htno,))
+
+        data = []
+        for row in cursor.fetchall():
+            marks = first_value(row, "marks", "final_marks")
+            max_marks = row.get("max_marks")
+            data.append({
+                "roll_number": student.get("htno"),
+                "student_name": student.get("student_name"),
+                "branch": student.get("branch"),
+                "semester": first_value(row, "semester_name", "semester")
+                or student.get("current_sem_label"),
+                "subject": first_value(row, "subject_name", "subject"),
+                "marks": None if marks is None else str(marks),
+                "max_marks": None if max_marks is None else str(max_marks),
+                "grade": first_value(row, "final_grade", "grade"),
+            })
+
+        return jsonify(success=True, data=data, total=len(data))
+    except Exception as error:
+        app.logger.exception("Portal API error")
+        return jsonify(success=False, error=str(error)), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))
